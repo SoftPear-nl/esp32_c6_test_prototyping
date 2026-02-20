@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>32x8 Matrix Animation Editor</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #1a1f29;
+      --cell-off: #242b38;
+      --cell-on: #3ddc97;
+      --text: #e8ecf2;
+      --muted: #a8b3c7;
+      --btn: #2a3344;
+      --btn-hover: #344158;
+      --border: #3a455c;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      display: grid;
+      grid-template-columns: minmax(440px, 620px) minmax(320px, 1fr);
+      gap: 20px;
+      padding: 20px;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 650;
+    }
+
+    .sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 12px;
+      line-height: 1.35;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(32, 16px);
+      grid-template-rows: repeat(8, 16px);
+      gap: 2px;
+      user-select: none;
+      touch-action: none;
+      width: max-content;
+      background: #0b0e13;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .cell {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      background: var(--cell-off);
+      cursor: pointer;
+    }
+
+    .cell.on {
+      background: var(--cell-on);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35) inset;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      align-items: center;
+    }
+
+    .meta {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .badge {
+      background: #101621;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    input[type="number"] {
+      width: 80px;
+      border: 1px solid var(--border);
+      background: #0b0e13;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 13px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--btn);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: var(--btn-hover);
+    }
+
+    .hint {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .right h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 650;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 260px;
+      resize: vertical;
+      background: #0b0e13;
+      color: #d7fbe9;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      box-sizing: border-box;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .status {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+    }
+
+    @media (max-width: 980px) {
+      body {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="panel left">
+    <h1>32x8 Matrix Animation Editor</h1>
+    <div class="sub">
+      Create animation frames for 4 chained MAX7219 modules (32x8).<br />
+      Export gives C arrays that your firmware can play directly. .m32a now saves as compact binary.
+    </div>
+
+    <div id="grid" class="grid" aria-label="32x8 animation frame"></div>
+
+    <div class="meta">
+      <div id="frameInfo" class="badge">Frame 1 / 1</div>
+      <label class="badge">Duration (ms)
+        <input id="durationInput" type="number" min="1" max="60000" value="120" />
+      </label>
+      <button id="playBtn">Preview ▶</button>
+    </div>
+
+    <div class="controls">
+      <button id="prevFrameBtn">Prev Frame</button>
+      <button id="nextFrameBtn">Next Frame</button>
+      <button id="addFrameBtn">Add Frame</button>
+      <button id="dupFrameBtn">Duplicate Frame</button>
+      <button id="deleteFrameBtn">Delete Frame</button>
+    </div>
+
+    <div class="controls">
+      <button id="clearBtn">Clear</button>
+      <button id="fillBtn">Fill</button>
+      <button id="invertBtn">Invert</button>
+      <button id="shiftLeftBtn">Shift Left</button>
+      <button id="shiftRightBtn">Shift Right</button>
+      <button id="shiftUpBtn">Shift Up</button>
+      <button id="shiftDownBtn">Shift Down</button>
+    </div>
+
+    <div class="controls">
+      <button id="exportCBtn">Export C Animation</button>
+      <button id="importBtn">Import From Text</button>
+      <button id="saveBtn">Save .m32a</button>
+      <button id="loadBtn">Load .m32a</button>
+      <input id="fileInput" type="file" accept=".m32a,.m32,.json,.txt,.h,.c" style="display:none" />
+    </div>
+
+    <div class="hint">
+      Paint with click/drag. Save format stores multiple frames and per-frame duration.<br />
+      Import supports binary .m32a plus JSON/C animation format and single-frame legacy C arrays.
+    </div>
+  </section>
+
+  <section class="panel right">
+    <h2>Data</h2>
+    <textarea id="dataBox" spellcheck="false"></textarea>
+    <div id="status" class="status"></div>
+  </section>
+
+  <script>
+    const W = 32;
+    const H = 8;
+    const MODULES = 4;
+    const M32A_MAGIC = [0x4D, 0x33, 0x32, 0x41];
+    const M32A_VERSION = 1;
+
+    const gridEl = document.getElementById('grid');
+    const dataBox = document.getElementById('dataBox');
+    const statusEl = document.getElementById('status');
+    const frameInfoEl = document.getElementById('frameInfo');
+    const durationInput = document.getElementById('durationInput');
+
+    const prevFrameBtn = document.getElementById('prevFrameBtn');
+    const nextFrameBtn = document.getElementById('nextFrameBtn');
+    const addFrameBtn = document.getElementById('addFrameBtn');
+    const dupFrameBtn = document.getElementById('dupFrameBtn');
+    const deleteFrameBtn = document.getElementById('deleteFrameBtn');
+    const playBtn = document.getElementById('playBtn');
+
+    const clearBtn = document.getElementById('clearBtn');
+    const fillBtn = document.getElementById('fillBtn');
+    const invertBtn = document.getElementById('invertBtn');
+    const shiftLeftBtn = document.getElementById('shiftLeftBtn');
+    const shiftRightBtn = document.getElementById('shiftRightBtn');
+    const shiftUpBtn = document.getElementById('shiftUpBtn');
+    const shiftDownBtn = document.getElementById('shiftDownBtn');
+
+    const exportCBtn = document.getElementById('exportCBtn');
+    const importBtn = document.getElementById('importBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const loadBtn = document.getElementById('loadBtn');
+    const fileInput = document.getElementById('fileInput');
+
+    const cellEls = [];
+    const pixels = Array.from({ length: H }, () => Array(W).fill(0));
+
+    let frames = [createEmptyFrame(120)];
+    let currentFrameIndex = 0;
+    let mouseDown = false;
+    let paintMode = 1;
+    let previewTimer = null;
+    let previewIndex = 0;
+
+    function createEmptyRows() {
+      return Array.from({ length: H }, () => Array(MODULES).fill(0));
+    }
+
+    function createEmptyFrame(durationMs) {
+      return {
+        durationMs,
+        rows: createEmptyRows()
+      };
+    }
+
+    function cloneRows(rows) {
+      return rows.map((row) => [...row]);
+    }
+
+    function cloneFrame(frame) {
+      return {
+        durationMs: frame.durationMs,
+        rows: cloneRows(frame.rows)
+      };
+    }
+
+    function setStatus(msg, isError = false) {
+      statusEl.textContent = msg;
+      statusEl.style.color = isError ? '#ff8a8a' : 'var(--muted)';
+    }
+
+    function formatHex(v) {
+      return '0x' + v.toString(16).toUpperCase().padStart(2, '0');
+    }
+
+    function clampDuration(value) {
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed)) return 120;
+      return Math.min(60000, Math.max(1, Math.round(parsed)));
+    }
+
+    function pixelsToRows() {
+      const rows = [];
+      for (let y = 0; y < H; y++) {
+        const rowBytes = [];
+        for (let m = 0; m < MODULES; m++) {
+          let value = 0;
+          for (let bit = 0; bit < 8; bit++) {
+            const x = m * 8 + bit;
+            if (pixels[y][x]) value |= (1 << (7 - bit));
+          }
+          rowBytes.push(value);
+        }
+        rows.push(rowBytes);
+      }
+      return rows;
+    }
+
+    function applyRowsToPixels(rows) {
+      if (!Array.isArray(rows) || rows.length !== H) {
+        throw new Error('Expected 8 rows.');
+      }
+
+      for (let y = 0; y < H; y++) {
+        const row = rows[y];
+        if (!Array.isArray(row) || row.length !== MODULES) {
+          throw new Error('Each row must contain 4 bytes.');
+        }
+        for (let m = 0; m < MODULES; m++) {
+          const value = Number(row[m]) & 0xFF;
+          for (let bit = 0; bit < 8; bit++) {
+            const x = m * 8 + bit;
+            pixels[y][x] = (value & (1 << (7 - bit))) ? 1 : 0;
+          }
+        }
+      }
+    }
+
+    function saveCurrentFramePixels() {
+      if (!frames[currentFrameIndex]) return;
+      frames[currentFrameIndex].rows = pixelsToRows();
+      frames[currentFrameIndex].durationMs = clampDuration(durationInput.value);
+      durationInput.value = String(frames[currentFrameIndex].durationMs);
+    }
+
+    function loadFrame(index) {
+      if (!frames[index]) return;
+      currentFrameIndex = index;
+      durationInput.value = String(frames[index].durationMs);
+      applyRowsToPixels(frames[index].rows);
+      renderGrid();
+      updateFrameInfo();
+      writeAnimationToTextbox();
+    }
+
+    function updateFrameInfo() {
+      frameInfoEl.textContent = `Frame ${currentFrameIndex + 1} / ${frames.length}`;
+    }
+
+    function renderGrid() {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const idx = y * W + x;
+          cellEls[idx].classList.toggle('on', pixels[y][x] === 1);
+        }
+      }
+    }
+
+    function createGrid() {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.x = String(x);
+          cell.dataset.y = String(y);
+
+          cell.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            mouseDown = true;
+            paintMode = pixels[y][x] ? 0 : 1;
+            pixels[y][x] = paintMode;
+            renderGrid();
+            saveCurrentFramePixels();
+            writeAnimationToTextbox();
+          });
+
+          cell.addEventListener('mouseenter', () => {
+            if (!mouseDown) return;
+            const px = Number(cell.dataset.x);
+            const py = Number(cell.dataset.y);
+            pixels[py][px] = paintMode;
+            renderGrid();
+            saveCurrentFramePixels();
+            writeAnimationToTextbox();
+          });
+
+          gridEl.appendChild(cell);
+          cellEls.push(cell);
+        }
+      }
+
+      document.addEventListener('mouseup', () => {
+        mouseDown = false;
+      });
+    }
+
+    function clearPixels() {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) pixels[y][x] = 0;
+      }
+    }
+
+    function fillPixels() {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) pixels[y][x] = 1;
+      }
+    }
+
+    function invertPixels() {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) pixels[y][x] = pixels[y][x] ? 0 : 1;
+      }
+    }
+
+    function shiftLeft() {
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W - 1; x++) pixels[y][x] = pixels[y][x + 1];
+        pixels[y][W - 1] = 0;
+      }
+    }
+
+    function shiftRight() {
+      for (let y = 0; y < H; y++) {
+        for (let x = W - 1; x > 0; x--) pixels[y][x] = pixels[y][x - 1];
+        pixels[y][0] = 0;
+      }
+    }
+
+    function shiftUp() {
+      for (let y = 0; y < H - 1; y++) {
+        pixels[y] = [...pixels[y + 1]];
+      }
+      pixels[H - 1] = Array(W).fill(0);
+    }
+
+    function shiftDown() {
+      for (let y = H - 1; y > 0; y--) {
+        pixels[y] = [...pixels[y - 1]];
+      }
+      pixels[0] = Array(W).fill(0);
+    }
+
+    function writeAnimationToTextbox() {
+      saveCurrentFramePixels();
+      const lines = [];
+      const durations = frames.map((frame) => String(frame.durationMs)).join(', ');
+
+      lines.push('static const uint16_t demo_animation_durations_ms[] = {' + durations + '};');
+      lines.push('');
+      lines.push('static const uint8_t demo_animation_frames[][8][4] = {');
+      for (let frameIndex = 0; frameIndex < frames.length; frameIndex++) {
+        const frame = frames[frameIndex];
+        lines.push('  {');
+        for (let row = 0; row < H; row++) {
+          const rowHex = frame.rows[row].map(formatHex).join(', ');
+          lines.push(`    {${rowHex}},`);
+        }
+        lines.push('  },');
+      }
+      lines.push('};');
+      lines.push('');
+      lines.push('static const size_t demo_animation_frame_count = sizeof(demo_animation_durations_ms) / sizeof(demo_animation_durations_ms[0]);');
+
+      dataBox.value = lines.join('\n');
+    }
+
+    function parseByteToken(token) {
+      const value = token.startsWith('0x') || token.startsWith('0X')
+        ? parseInt(token, 16)
+        : parseInt(token, 10);
+      if (Number.isNaN(value) || value < 0 || value > 255) {
+        throw new Error('Invalid byte value: ' + token);
+      }
+      return value;
+    }
+
+    function parseRowsFromText(text) {
+      const rowGroups = [];
+      const groupRegex = /\{([^{}]+)\}/g;
+      let groupMatch;
+      while ((groupMatch = groupRegex.exec(text)) !== null) {
+        const tokens = groupMatch[1].match(/0x[0-9a-fA-F]{1,2}|\b\d{1,3}\b/g) || [];
+        if (tokens.length === 4) {
+          rowGroups.push(tokens.map(parseByteToken));
+        }
+      }
+      return rowGroups;
+    }
+
+    function parseDurationsFromText(text) {
+      const durationArrayRegex = /demo_animation_durations_ms\s*\[\s*\]\s*=\s*\{([\s\S]*?)\}\s*;/;
+      const match = text.match(durationArrayRegex);
+      if (!match) return [];
+      const tokens = match[1].match(/\b\d{1,5}\b/g) || [];
+      return tokens.map((value) => clampDuration(value));
+    }
+
+    function parseAnimationCText(text) {
+      const durations = parseDurationsFromText(text);
+      if (!durations.length) {
+        return null;
+      }
+
+      const rowGroups = parseRowsFromText(text);
+      if (rowGroups.length < durations.length * H) {
+        throw new Error('Animation rows do not match duration count.');
+      }
+
+      const parsedFrames = [];
+      for (let i = 0; i < durations.length; i++) {
+        const start = i * H;
+        parsedFrames.push({
+          durationMs: durations[i],
+          rows: rowGroups.slice(start, start + H)
+        });
+      }
+
+      return parsedFrames;
+    }
+
+    function normalizeParsedRows(rows) {
+      if (!Array.isArray(rows) || rows.length !== H) {
+        throw new Error('Expected 8 rows.');
+      }
+      return rows.map((row) => {
+        if (!Array.isArray(row) || row.length !== MODULES) {
+          throw new Error('Each row must contain 4 bytes.');
+        }
+        return row.map((value) => Number(value) & 0xFF);
+      });
+    }
+
+    function importFromText(raw) {
+      if (!raw) {
+        throw new Error('Textbox is empty.');
+      }
+
+      let parsedFrames = null;
+
+      if (raw.startsWith('{') || raw.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length === H && Array.isArray(parsed[0])) {
+            parsedFrames = [{ durationMs: 120, rows: normalizeParsedRows(parsed) }];
+          } else if (parsed && Array.isArray(parsed.rows) && parsed.rows.length === H) {
+            parsedFrames = [{ durationMs: clampDuration(parsed.durationMs || 120), rows: normalizeParsedRows(parsed.rows) }];
+          } else if (parsed && Array.isArray(parsed.frames) && parsed.frames.length > 0) {
+            parsedFrames = parsed.frames.map((frame) => ({
+              durationMs: clampDuration(frame.durationMs || parsed.defaultFrameDurationMs || 120),
+              rows: normalizeParsedRows(frame.rows)
+            }));
+          } else {
+            throw new Error('JSON is not a supported frame/animation format.');
+          }
+        } catch {
+          parsedFrames = parseAnimationCText(raw);
+          if (!parsedFrames) {
+            const rowGroups = parseRowsFromText(raw);
+            if (rowGroups.length >= H) {
+              parsedFrames = [{ durationMs: 120, rows: rowGroups.slice(0, H) }];
+            }
+          }
+        }
+      } else {
+        parsedFrames = parseAnimationCText(raw);
+        if (!parsedFrames) {
+          const rowGroups = parseRowsFromText(raw);
+          if (rowGroups.length >= H) {
+            parsedFrames = [{ durationMs: 120, rows: rowGroups.slice(0, H) }];
+          }
+        }
+      }
+
+      if (!parsedFrames || !parsedFrames.length) {
+        throw new Error('Unable to parse animation or frame data.');
+      }
+
+      frames = parsedFrames.map((frame) => ({
+        durationMs: clampDuration(frame.durationMs),
+        rows: normalizeParsedRows(frame.rows)
+      }));
+      loadFrame(0);
+    }
+
+    function encodeM32ABinary(animationFrames) {
+      const frameCount = animationFrames.length;
+      if (frameCount > 0xFFFF) {
+        throw new Error('Too many frames for .m32a binary format.');
+      }
+
+      const headerSize = 10;
+      const durationBytes = frameCount * 2;
+      const frameBytes = frameCount * H * MODULES;
+      const bytes = new Uint8Array(headerSize + durationBytes + frameBytes);
+
+      bytes[0] = M32A_MAGIC[0];
+      bytes[1] = M32A_MAGIC[1];
+      bytes[2] = M32A_MAGIC[2];
+      bytes[3] = M32A_MAGIC[3];
+      bytes[4] = M32A_VERSION;
+      bytes[5] = W;
+      bytes[6] = H;
+      bytes[7] = 0;
+      bytes[8] = frameCount & 0xFF;
+      bytes[9] = (frameCount >> 8) & 0xFF;
+
+      let offset = headerSize;
+      for (const frame of animationFrames) {
+        const duration = clampDuration(frame.durationMs);
+        bytes[offset++] = duration & 0xFF;
+        bytes[offset++] = (duration >> 8) & 0xFF;
+      }
+
+      for (const frame of animationFrames) {
+        const rows = normalizeParsedRows(frame.rows);
+        for (let row = 0; row < H; row++) {
+          for (let module = 0; module < MODULES; module++) {
+            bytes[offset++] = rows[row][module] & 0xFF;
+          }
+        }
+      }
+
+      return bytes;
+    }
+
+    function isM32ABinary(bytes) {
+      return bytes.length >= 10
+        && bytes[0] === M32A_MAGIC[0]
+        && bytes[1] === M32A_MAGIC[1]
+        && bytes[2] === M32A_MAGIC[2]
+        && bytes[3] === M32A_MAGIC[3];
+    }
+
+    function decodeM32ABinary(bytes) {
+      if (!isM32ABinary(bytes)) {
+        throw new Error('Not a valid .m32a binary file.');
+      }
+
+      const version = bytes[4];
+      const width = bytes[5];
+      const height = bytes[6];
+      const frameCount = bytes[8] | (bytes[9] << 8);
+
+      if (version !== M32A_VERSION) {
+        throw new Error('Unsupported .m32a version: ' + version);
+      }
+      if (width !== W || height !== H) {
+        throw new Error('Unexpected dimensions in .m32a file.');
+      }
+
+      const expectedLength = 10 + (frameCount * 2) + (frameCount * H * MODULES);
+      if (bytes.length < expectedLength) {
+        throw new Error('Corrupt .m32a file: unexpected size.');
+      }
+
+      let offset = 10;
+      const durations = [];
+      for (let i = 0; i < frameCount; i++) {
+        const duration = bytes[offset] | (bytes[offset + 1] << 8);
+        durations.push(clampDuration(duration));
+        offset += 2;
+      }
+
+      const parsedFrames = [];
+      for (let i = 0; i < frameCount; i++) {
+        const rows = [];
+        for (let row = 0; row < H; row++) {
+          const rowBytes = [];
+          for (let module = 0; module < MODULES; module++) {
+            rowBytes.push(bytes[offset++]);
+          }
+          rows.push(rowBytes);
+        }
+        parsedFrames.push({ durationMs: durations[i], rows });
+      }
+
+      return parsedFrames;
+    }
+
+    function saveAnimationFile() {
+      saveCurrentFramePixels();
+      const bytes = encodeM32ABinary(frames);
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'animation_32x8.m32a';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setStatus('Saved compact binary animation_32x8.m32a');
+    }
+
+    function loadFromFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const bytes = new Uint8Array(reader.result);
+          if (isM32ABinary(bytes)) {
+            frames = decodeM32ABinary(bytes);
+            loadFrame(0);
+          } else {
+            const text = new TextDecoder().decode(bytes).trim();
+            importFromText(text);
+          }
+          writeAnimationToTextbox();
+          setStatus('Loaded file: ' + file.name);
+        } catch (err) {
+          setStatus('Load failed: ' + err.message, true);
+        }
+      };
+      reader.onerror = () => setStatus('Failed to read file.', true);
+      reader.readAsArrayBuffer(file);
+    }
+
+    function stopPreview() {
+      if (previewTimer !== null) {
+        clearTimeout(previewTimer);
+        previewTimer = null;
+      }
+      playBtn.textContent = 'Preview ▶';
+    }
+
+    function previewTick() {
+      if (!frames.length) {
+        stopPreview();
+        return;
+      }
+
+      const frame = frames[previewIndex];
+      applyRowsToPixels(frame.rows);
+      renderGrid();
+      durationInput.value = String(frame.durationMs);
+      frameInfoEl.textContent = `Frame ${previewIndex + 1} / ${frames.length} (preview)`;
+
+      previewIndex = (previewIndex + 1) % frames.length;
+      previewTimer = setTimeout(previewTick, clampDuration(frame.durationMs));
+    }
+
+    function startPreview() {
+      saveCurrentFramePixels();
+      previewIndex = currentFrameIndex;
+      playBtn.textContent = 'Stop Preview ■';
+      previewTick();
+    }
+
+    prevFrameBtn.addEventListener('click', () => {
+      stopPreview();
+      saveCurrentFramePixels();
+      const nextIndex = (currentFrameIndex - 1 + frames.length) % frames.length;
+      loadFrame(nextIndex);
+      setStatus('Moved to previous frame.');
+    });
+
+    nextFrameBtn.addEventListener('click', () => {
+      stopPreview();
+      saveCurrentFramePixels();
+      const nextIndex = (currentFrameIndex + 1) % frames.length;
+      loadFrame(nextIndex);
+      setStatus('Moved to next frame.');
+    });
+
+    addFrameBtn.addEventListener('click', () => {
+      stopPreview();
+      saveCurrentFramePixels();
+      const newFrame = createEmptyFrame(clampDuration(durationInput.value));
+      frames.splice(currentFrameIndex + 1, 0, newFrame);
+      loadFrame(currentFrameIndex + 1);
+      setStatus('Added frame.');
+    });
+
+    dupFrameBtn.addEventListener('click', () => {
+      stopPreview();
+      saveCurrentFramePixels();
+      const copy = cloneFrame(frames[currentFrameIndex]);
+      frames.splice(currentFrameIndex + 1, 0, copy);
+      loadFrame(currentFrameIndex + 1);
+      setStatus('Duplicated frame.');
+    });
+
+    deleteFrameBtn.addEventListener('click', () => {
+      stopPreview();
+      saveCurrentFramePixels();
+      if (frames.length === 1) {
+        setStatus('Cannot delete the only frame.', true);
+        return;
+      }
+      frames.splice(currentFrameIndex, 1);
+      const nextIndex = Math.min(currentFrameIndex, frames.length - 1);
+      loadFrame(nextIndex);
+      setStatus('Deleted frame.');
+    });
+
+    durationInput.addEventListener('change', () => {
+      frames[currentFrameIndex].durationMs = clampDuration(durationInput.value);
+      durationInput.value = String(frames[currentFrameIndex].durationMs);
+      writeAnimationToTextbox();
+      setStatus('Updated frame duration.');
+    });
+
+    playBtn.addEventListener('click', () => {
+      if (previewTimer !== null) {
+        stopPreview();
+        loadFrame(currentFrameIndex);
+        setStatus('Preview stopped.');
+      } else {
+        startPreview();
+        setStatus('Preview playing.');
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      clearPixels();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Cleared frame.');
+    });
+
+    fillBtn.addEventListener('click', () => {
+      fillPixels();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Filled frame.');
+    });
+
+    invertBtn.addEventListener('click', () => {
+      invertPixels();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Inverted frame.');
+    });
+
+    shiftLeftBtn.addEventListener('click', () => {
+      shiftLeft();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Shifted frame left.');
+    });
+
+    shiftRightBtn.addEventListener('click', () => {
+      shiftRight();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Shifted frame right.');
+    });
+
+    shiftUpBtn.addEventListener('click', () => {
+      shiftUp();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Shifted frame up.');
+    });
+
+    shiftDownBtn.addEventListener('click', () => {
+      shiftDown();
+      renderGrid();
+      saveCurrentFramePixels();
+      writeAnimationToTextbox();
+      setStatus('Shifted frame down.');
+    });
+
+    exportCBtn.addEventListener('click', () => {
+      writeAnimationToTextbox();
+      dataBox.select();
+      document.execCommand('copy');
+      setStatus('Exported C animation and copied.');
+    });
+
+    importBtn.addEventListener('click', () => {
+      try {
+        stopPreview();
+        importFromText(dataBox.value.trim());
+        writeAnimationToTextbox();
+        setStatus('Imported data successfully.');
+      } catch (err) {
+        setStatus('Import failed: ' + err.message, true);
+      }
+    });
+
+    saveBtn.addEventListener('click', saveAnimationFile);
+    loadBtn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      stopPreview();
+      loadFromFile(file);
+      fileInput.value = '';
+    });
+
+    function seedDemoAnimation() {
+      const frame1 = createEmptyFrame(120);
+      const frame2 = createEmptyFrame(120);
+      frame1.rows[3] = [0x80, 0x00, 0x00, 0x00];
+      frame2.rows[3] = [0x40, 0x00, 0x00, 0x00];
+      frames = [frame1, frame2];
+    }
+
+    createGrid();
+    seedDemoAnimation();
+    loadFrame(0);
+    setStatus('Ready. Create frames, set duration, and export animation C arrays.');
+  </script>
+</body>
+</html>
